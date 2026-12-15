@@ -1,0 +1,97 @@
+{
+  "name": "carpal-tunnel",
+  "displayName": "Carpal Tunnel",
+  "description": "Uma sala de bate-papo anônima dentro do VS Code.",
+  "publisher": "amilnosredna",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": ["Other"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/amilnosredna/carpal-tunnel.git"
+  },
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": ["onWebviewPanel:carpalTunnel.editor"],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "carpalTunnel",
+          "title": "Carpal Tunnel",
+          "icon": "media/chat.png"
+        }
+      ]
+    },
+    "views": {
+      "carpalTunnel": [
+        {
+          "id": "carpalTunnel.room",
+          "name": "Sala pública",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "carpalTunnel.openInEditor",
+        "title": "Abrir sala no editor",
+        "category": "Carpal Tunnel",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "carpalTunnel.serverSettings",
+        "title": "Configurar servidor",
+        "category": "Carpal Tunnel"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "carpalTunnel.openInEditor",
+          "when": "view == carpalTunnel.room",
+          "group": "navigation"
+        },
+        {
+          "command": "carpalTunnel.serverSettings",
+          "when": "view == carpalTunnel.room"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Carpal Tunnel",
+      "properties": {
+        "carpalTunnel.serverUrl": {
+          "type": "string",
+          "default": "ws://127.0.0.1:3000/chat",
+          "scope": "application",
+          "description": "Endereço WebSocket da sala pública do Carpal Tunnel."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "start:server": "node dist/server.js",
+    "test": "npm run build && node --test test/server.test.cjs",
+    "vscode:prepublish": "npm run build",
+    "package:vsix": "vsce package --skip-license"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "@types/vscode": "1.96.0",
+    "@types/ws": "^8.18.1",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^6.0.0"
+  }
+}

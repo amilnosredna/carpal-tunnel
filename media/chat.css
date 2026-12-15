@@ -1,0 +1,223 @@
+:root {
+  color-scheme: light dark;
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: var(--vscode-font-size, 13px);
+  color: var(--vscode-foreground, #ddd);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.room-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border, #777);
+}
+
+.connection,
+.identity,
+.message-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.identity {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.connection {
+  cursor: pointer;
+}
+
+.switch {
+  appearance: none;
+  position: relative;
+  width: 31px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid var(--vscode-input-border, var(--vscode-descriptionForeground));
+  border-radius: 9px;
+  background: var(--vscode-input-background, #333);
+  color: var(--vscode-foreground, #ddd);
+  cursor: pointer;
+}
+
+.switch::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.switch:checked {
+  border-color: var(--vscode-button-background, #006ab1);
+  background: var(--vscode-button-background, #006ab1);
+  color: var(--vscode-button-foreground, #fff);
+}
+
+.switch:checked::before {
+  transform: translateX(13px);
+}
+
+:is(button, textarea, input):focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: 2px;
+}
+
+button,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+.link {
+  background: transparent;
+  color: var(--vscode-textLink-foreground, #3794ff);
+  border: 0;
+  padding: 2px 0;
+}
+
+.link:enabled:hover {
+  text-decoration: underline;
+}
+
+.link:disabled {
+  color: var(--vscode-disabledForeground, #888);
+}
+
+.conversation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px;
+}
+
+.empty {
+  margin: auto;
+  padding: 12px;
+  color: var(--vscode-descriptionForeground, #aaa);
+  text-align: center;
+}
+
+.conversation:has(.empty:not([hidden])) .messages {
+  flex: 0;
+}
+
+.message {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.message + .message {
+  border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, #777));
+}
+
+.message-header {
+  flex-wrap: wrap;
+  line-height: 1.4;
+}
+
+.message.own strong {
+  color: var(--vscode-textLink-foreground, #3794ff);
+}
+
+.message time {
+  color: var(--vscode-descriptionForeground, #aaa);
+  font-size: 0.85em;
+}
+
+.message p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.composer {
+  padding: 10px 12px;
+  border-top: 1px solid var(--vscode-panel-border, #777);
+}
+
+.compose-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  resize: vertical;
+  max-height: min(9em, 30vh);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #777));
+  border-radius: 3px;
+  background: var(--vscode-input-background, #333);
+  color: var(--vscode-input-foreground, #ddd);
+}
+
+textarea::placeholder {
+  color: var(--vscode-input-placeholderForeground, #aaa);
+}
+
+#send {
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--vscode-button-background, #006ab1);
+  color: var(--vscode-button-foreground, #fff);
+}
+
+#send:enabled:hover {
+  background: var(--vscode-button-hoverBackground, #1875bb);
+}
+
+#send:disabled {
+  opacity: 0.55;
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--vscode-errorForeground, #f48771);
+}
+
+#send-error {
+  padding: 6px 0 0;
+}
