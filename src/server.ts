@@ -19,7 +19,12 @@ interface Member {
   lastMessageAt: number;
 }
 
-type StoredMessage = Omit<ChatMessage, "own"> & { identity: string };
+type StoredMessage = Omit<ChatMessage, "own"> & { identity?: string };
+
+const hourMs = 60 * 60 * 1_000;
+const inactivityLimit = 24 * hourMs;
+const cleanupInterval = 12 * hourMs;
+const tokyoUtcOffset = 9 * hourMs;
 
 function messageFor({ identity, ...message }: StoredMessage, recipient: Member): ChatMessage {
   return { ...message, own: identity === recipient.identity };
@@ -40,31 +45,56 @@ function send(socket: WebSocket, event: ServerEvent): void {
 
 export function createChatServer(databasePath: string) {
   const database = new DatabaseSync(databasePath);
-  database.exec(`
-    PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS participants (
-      identity TEXT PRIMARY KEY,
-      nickname TEXT NOT NULL,
-      nickname_key TEXT NOT NULL UNIQUE
-    );
-  `);
-  const findNickname = database.prepare("SELECT nickname FROM participants WHERE identity = ?");
+  database.exec("PRAGMA busy_timeout = 5000; BEGIN IMMEDIATE;");
+  try {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS participants (
+        identity TEXT PRIMARY KEY,
+        nickname TEXT NOT NULL,
+        nickname_key TEXT NOT NULL UNIQUE,
+        last_activity_at INTEGER NOT NULL
+      );
+    `);
+    const columns = database.prepare("PRAGMA table_info(participants)").all();
+    if (!columns.some((column) => column.name === "last_activity_at")) {
+      const migratedAt = Date.now();
+      database.exec(`
+        ALTER TABLE participants ADD COLUMN last_activity_at INTEGER NOT NULL DEFAULT ${migratedAt};
+      `);
+    }
+    database.exec("COMMIT;");
+  } catch (error) {
+    database.exec("ROLLBACK;");
+    database.close();
+    throw error;
+  }
+
+  const refreshNickname = database.prepare(
+    "UPDATE participants SET last_activity_at = ? WHERE identity = ? RETURNING nickname",
+  );
   const addNickname = database.prepare(
-    "INSERT OR IGNORE INTO participants (identity, nickname, nickname_key) VALUES (?, ?, ?)",
+    "INSERT OR IGNORE INTO participants (identity, nickname, nickname_key, last_activity_at) VALUES (?, ?, ?, ?)",
   );
   const changeNickname = database.prepare(
-    "UPDATE OR IGNORE participants SET nickname = ?, nickname_key = ? WHERE identity = ?",
+    "UPDATE OR IGNORE participants SET nickname = ?, nickname_key = ?, last_activity_at = ? WHERE identity = ?",
+  );
+  const recordActivity = database.prepare(
+    "UPDATE participants SET last_activity_at = ? WHERE identity = ?",
+  );
+  const forgetParticipants = database.prepare(
+    "DELETE FROM participants WHERE last_activity_at < ? RETURNING identity",
   );
 
   function assignNickname(identity: string): string {
+    const joinedAt = Date.now();
     for (;;) {
-      const existing = findNickname.get(identity);
+      const existing = refreshNickname.get(joinedAt, identity);
       if (typeof existing?.nickname === "string") {
         return existing.nickname;
       }
 
       const nickname = `dev-${randomBytes(4).toString("hex")}`;
-      if (addNickname.run(identity, nickname, nickname).changes === 1) {
+      if (addNickname.run(identity, nickname, nickname, joinedAt).changes === 1) {
         return nickname;
       }
     }
@@ -88,6 +118,27 @@ export function createChatServer(databasePath: string) {
   const members = new Map<WebSocket, Member>();
   const liveSockets = new WeakSet<WebSocket>();
   const history: StoredMessage[] = [];
+
+  function forgetInactiveParticipants(): void {
+    const forgotten = new Set(
+      forgetParticipants.all(Date.now() - inactivityLimit).map((participant) => participant.identity),
+    );
+    if (!forgotten.size) {
+      return;
+    }
+
+    for (const [socket, member] of members) {
+      if (forgotten.has(member.identity)) {
+        members.delete(socket);
+        socket.close(1000, "Participant expired");
+      }
+    }
+    for (const message of history) {
+      if (message.identity !== undefined && forgotten.has(message.identity)) {
+        delete message.identity;
+      }
+    }
+  }
 
   server.on("upgrade", (request, socket, head) => {
     if (request.url !== "/chat") {
@@ -151,7 +202,7 @@ export function createChatServer(databasePath: string) {
           return;
         }
 
-        if (changeNickname.run(nickname, nickname.toLowerCase(), member.identity).changes === 0) {
+        if (changeNickname.run(nickname, nickname.toLowerCase(), Date.now(), member.identity).changes === 0) {
           send(socket, { type: "error", requestId, code: "nickname_taken" });
           return;
         }
@@ -186,6 +237,7 @@ export function createChatServer(databasePath: string) {
         return;
       }
 
+      recordActivity.run(sentAt, member.identity);
       member.lastMessageAt = sentAt;
       const message = {
         id: randomUUID(),
@@ -218,8 +270,24 @@ export function createChatServer(databasePath: string) {
       }
     }
   }, 25_000);
+
+  let cleanupTimer: NodeJS.Timeout;
+  function scheduleCleanup(): void {
+    const timeSinceCleanup = (Date.now() + tokyoUtcOffset) % cleanupInterval;
+    cleanupTimer = setTimeout(() => {
+      try {
+        forgetInactiveParticipants();
+      } catch (error) {
+        console.error("Falha ao limpar participantes inativos.", error);
+      }
+      scheduleCleanup();
+    }, cleanupInterval - timeSinceCleanup);
+  }
+  scheduleCleanup();
+
   server.once("close", () => {
     clearInterval(heartbeat);
+    clearTimeout(cleanupTimer);
     room.close();
     database.close();
   });

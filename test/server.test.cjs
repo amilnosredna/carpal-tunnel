@@ -1,9 +1,10 @@
 const assert = require("node:assert/strict");
-const { randomBytes, randomUUID } = require("node:crypto");
+const { createHash, randomBytes, randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const { mkdtemp, rm } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 const { test } = require("node:test");
 const { WebSocket } = require("ws");
 const { createChatServer } = require("../dist/server");
@@ -110,4 +111,95 @@ test("nickname reservation is case-insensitive and survives disconnects and rest
   assert.equal(conflict.code, "nickname_taken");
   const rejoinedOwner = await enter(room.url, owner.token);
   assert.equal(rejoinedOwner.joined.nickname, expectedNickname);
+});
+
+test("midnight and noon in Tokyo release accounts with over 24 hours of inactivity", { timeout: 5000 }, async (t) => {
+  const hourMs = 60 * 60 * 1000;
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: new Date("2026-12-14T23:00:00+09:00"),
+  });
+  const room = await listen(":memory:");
+  t.after(room.close);
+
+  const midnightGuest = await enter(room.url);
+  await request(midnightGuest.socket, { type: "rename", nickname: "MidnightGuest" });
+  await request(midnightGuest.socket, { type: "send", text: "Mensagem antes da limpeza" });
+  await leave(midnightGuest.socket);
+
+  t.mock.timers.tick(hourMs);
+  const noonGuest = await enter(room.url);
+  await request(noonGuest.socket, { type: "rename", nickname: "NoonGuest" });
+
+  t.mock.timers.tick(12 * hourMs);
+  t.mock.timers.tick(12 * hourMs - 1);
+  const observer = await enter(room.url);
+  const claimNickname = (nickname) => request(observer.socket, { type: "rename", nickname });
+  assert.equal((await claimNickname("MidnightGuest")).code, "nickname_taken");
+
+  t.mock.timers.tick(1);
+  assert.equal((await claimNickname("MidnightGuest")).type, "nickname");
+  assert.equal((await claimNickname("NoonGuest")).code, "nickname_taken");
+  const returned = await enter(room.url, midnightGuest.token);
+  assert.match(returned.joined.nickname, /^dev-[0-9a-f]{8}$/);
+  assert.equal(returned.joined.messages[0].own, false);
+
+  t.mock.timers.tick(12 * hourMs - 1);
+  assert.equal((await claimNickname("NoonGuest")).code, "nickname_taken");
+  const expired = once(noonGuest.socket, "close");
+  t.mock.timers.tick(1);
+  await expired;
+  assert.equal((await claimNickname("NoonGuest")).type, "nickname");
+});
+
+test("migration preserves legacy nicknames and successful activity renews the timestamp", { timeout: 5000 }, async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: new Date("2026-12-15T10:00:00+09:00"),
+  });
+  const directory = await mkdtemp(join(tmpdir(), "carpal-tunnel-"));
+  const databasePath = join(directory, "room.sqlite");
+  const database = new DatabaseSync(databasePath);
+  let room;
+  t.after(async () => {
+    try {
+      await room?.close();
+    } finally {
+      database.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  database.exec(`
+    CREATE TABLE participants (
+      identity TEXT PRIMARY KEY,
+      nickname TEXT NOT NULL,
+      nickname_key TEXT NOT NULL UNIQUE
+    );
+  `);
+  const token = randomBytes(32).toString("base64url");
+  const identity = createHash("sha256").update(token).digest("hex");
+  database.prepare("INSERT INTO participants VALUES (?, ?, ?)").run(identity, "Antigo", "antigo");
+
+  room = await listen(databasePath);
+  const activity = database.prepare("SELECT last_activity_at FROM participants WHERE identity = ?");
+  assert.equal(activity.get(identity).last_activity_at, Date.now());
+
+  t.mock.timers.tick(1000);
+  const member = await enter(room.url, token);
+  assert.equal(member.joined.nickname, "Antigo");
+  assert.equal(activity.get(identity).last_activity_at, Date.now());
+
+  t.mock.timers.tick(1000);
+  assert.equal((await request(member.socket, { type: "send", text: "Olá" })).type, "message");
+  assert.equal(activity.get(identity).last_activity_at, Date.now());
+
+  t.mock.timers.tick(1000);
+  assert.equal((await request(member.socket, { type: "rename", nickname: "Novo" })).type, "nickname");
+  const lastActivity = activity.get(identity).last_activity_at;
+  assert.equal(lastActivity, Date.now());
+
+  t.mock.timers.tick(1000);
+  assert.equal((await request(member.socket, { type: "send", text: " " })).code, "invalid_message");
+  assert.equal(activity.get(identity).last_activity_at, lastActivity);
 });
