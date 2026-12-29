@@ -4,6 +4,9 @@
 .carpal-tunnel/**
 src/**
 test/**
+AGENTS.md
+docs/**
+deploy/**
 tsconfig.json
 dist/*.map
 dist/server.js

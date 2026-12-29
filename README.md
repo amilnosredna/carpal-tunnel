@@ -32,3 +32,9 @@ Execute uma instância do servidor com um endereço WebSocket compartilhado. A c
 Em uma hospedagem com TLS, encaminhe as conexões WebSocket do caminho `/chat` ao servidor. O caminho `GET /health` responde com o estado do serviço. Use `CARPAL_TUNNEL_HOST` e `CARPAL_TUNNEL_PORT` para definir a interface e a porta. A pasta `.carpal-tunnel` contém o banco de nicknames. Defina `CARPAL_TUNNEL_DATA_DIR` para guardá-lo em um volume persistente.
 
 Execute `npm test` para verificar a troca de mensagens, a reserva de nicknames e a limpeza das identidades inativas.
+
+## Documentação do repositório
+
+- [Instruções para agentes](https://github.com/amilnosredna/carpal-tunnel/blob/work/AGENTS.md)
+- [Arquitetura](https://github.com/amilnosredna/carpal-tunnel/blob/work/docs/architecture.md)
+- [Operação do piloto na Kagoya](https://github.com/amilnosredna/carpal-tunnel/blob/work/docs/runbook-kagoya.md)
